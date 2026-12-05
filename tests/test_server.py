@@ -56,7 +56,8 @@ def test_trace_delete_removes_exactly_that_row(client):
 
 def test_malformed_delete_bodies_are_rejected(client):
     auth = {"Authorization": "Bearer key"}
-    assert client.post("/api/trace/delete", json={"id": "abc"},
-                       headers=auth).status_code == 400
+    for bad in ("abc", True, 2**63):
+        assert client.post("/api/trace/delete", json={"id": bad},
+                           headers=auth).status_code == 400
     assert client.post("/api/delete", content=b"not json",
                        headers=auth).status_code == 400

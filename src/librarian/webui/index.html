@@ -285,6 +285,7 @@ const I18N = {
     "traces.deleteConfirm": "Delete this trace?",
     "panel.delete": "Delete",
     "panel.deleteConfirm": "Delete concept \"{title}\"? {n} other concepts link to it, the references will be removed.",
+    "panel.deleteConfirmUnlinked": "Delete concept \"{title}\"?",
     "docs.empty": "Docs mirror is empty.",
     "docs.overview": "Overview",
     "rv.merge": "⚡ Merge",
@@ -359,6 +360,7 @@ const I18N = {
     "traces.deleteConfirm": "Diesen Trace löschen?",
     "panel.delete": "Löschen",
     "panel.deleteConfirm": "Konzept \"{title}\" löschen? {n} andere Konzepte verweisen darauf, die Verweise werden entfernt.",
+    "panel.deleteConfirmUnlinked": "Konzept \"{title}\" löschen?",
     "docs.empty": "docs-mirror leer.",
     "docs.overview": "Übersicht",
     "rv.merge": "⚡ Mergen",
@@ -1303,8 +1305,8 @@ async function openPanel(path) {
   panel.classList.add("open");
   panel.querySelector(".close").onclick = () => panel.classList.remove("open");
   panel.querySelector(".delete").onclick = async e => {
-    if (!confirm(t("panel.deleteConfirm", {title: c.meta.title || c.path,
-                                           n: c.inbound.length}))) return;
+    const key = c.inbound.length ? "panel.deleteConfirm" : "panel.deleteConfirmUnlinked";
+    if (!confirm(t(key, {title: c.meta.title || c.path, n: c.inbound.length}))) return;
     e.target.disabled = true;
     if (!await post("/api/delete", {path: c.path})) { e.target.disabled = false; return; }
     panel.classList.remove("open");

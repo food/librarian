@@ -276,7 +276,8 @@ async def api_trace_delete(request: Request) -> JSONResponse:
     """Delete one trace row from the web UI."""
     try:
         trace_id = (await request.json())["id"]
-        if not isinstance(trace_id, int):
+        # bool is an int subclass; larger ints overflow SQLite's INTEGER
+        if type(trace_id) is not int or not 0 < trace_id < 2**63:
             raise TypeError
     except (ValueError, KeyError, TypeError):
         return JSONResponse({"error": 'expected {"id": <int>}'}, status_code=400)
