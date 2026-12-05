@@ -1,4 +1,6 @@
 """M4: dreaming (dry-run/apply, inbox filing, budget) + merge."""
+import json
+
 import pytest
 
 from librarian import dream
@@ -123,3 +125,62 @@ def test_merge_fallback_appends_when_llm_down(ops, store, git, fts):
 def test_merge_rejects_missing_paths(ops):
     with pytest.raises(ValueError):
         ops.merge("people/nothing.md", "people/also-nothing.md", client="test")
+
+
+# ---------- delete ----------
+
+def test_delete_removes_concept_and_cleans_references(ops, store, git, fts):
+    put(store, "projects/garden.md", "Garden", "Vegetable beds behind the house.\n\n"
+        "## Related\n\n- [Anna](/people/anna.md)\n", type_="project")
+    put(store, "people/anna.md", "Anna", "Waters the plants.\n\n"
+        "## Related\n\n- [Garden](/projects/garden.md)\n- [Bob](/people/bob.md)\n",
+        type_="person")
+    put(store, "people/bob.md", "Bob", "Builds the beds with [Garden](/projects/garden.md) "
+        "wood.\n\n## Related\n\n- [Anna](/people/anna.md)\n", type_="person")
+    git.commit_all("seed")
+    fts.reindex(store, git.head())
+    head_before = git.head()
+    r = ops.delete("projects/garden.md", client="test")
+    assert r["result"] == "deleted"
+    assert r["references_cleaned"] == ["people/anna.md", "people/bob.md"]
+    assert not store.exists("projects/garden.md")
+    assert store.read_concept("people/anna.md").body == (
+        "Waters the plants.\n\n## Related\n\n- [Bob](/people/bob.md)\n")
+    assert store.read_concept("people/bob.md").body.startswith(
+        "Builds the beds with Garden wood.")
+    assert git.head() != head_before and not git.is_dirty()
+    assert "memory_delete(projects/garden.md) [via test]" in git._git(
+        "log", "-1", "--format=%s").stdout
+    assert not any(h.path == "projects/garden.md" for h in fts.search("Vegetable beds"))
+    assert run_lint(store).ok
+
+
+def test_delete_cleans_wiki_and_relative_links_and_open_reviews(ops, store, git, fts):
+    put(store, "projects/garden.md", "Garden", "Vegetable beds behind the house.\n\n"
+        "## Related\n\n- [Anna](/people/anna.md)\n", type_="project")
+    put(store, "people/anna.md", "Anna", "Waters the plants, see [[garden]].\n\n"
+        "## Related\n\n* [[garden|Garden]]\n", type_="person")
+    put(store, "events/harvest.md", "Harvest", "Harvest in the [garden](../projects/garden.md)."
+        "\n\n## Related\n\n+ [Garden](../projects/garden)\n- [Anna](/people/anna.md)\n",
+        type_="event")
+    git.commit_all("seed")
+    fts.reindex(store, git.head())
+    fts.queue_review("duplicate", json.dumps({"path": "people/anna.md",
+                                              "other": "projects/garden.md"}))
+    assert fts.inbound("projects/garden.md") == ["events/harvest.md", "people/anna.md"]
+    r = ops.delete("projects/garden.md", client="test")
+    assert r["references_cleaned"] == ["events/harvest.md", "people/anna.md"]
+    anna = store.read_concept("people/anna.md")
+    assert anna.body == "Waters the plants, see garden.\n"       # empty heading dropped
+    assert anna.meta.timestamp
+    assert store.read_concept("events/harvest.md").body == (
+        "Harvest in the garden.\n\n## Related\n\n- [Anna](/people/anna.md)\n")
+    assert fts.open_reviews() == []
+    assert run_lint(store).ok
+
+
+def test_delete_rejects_missing_and_reserved_paths(ops):
+    for path in ("people/nothing.md", "index.md", "log.md", "people/index.md",
+                 "../outside.md"):
+        with pytest.raises(ValueError):
+            ops.delete(path, client="test")
