@@ -210,11 +210,15 @@ async def api_concept(request: Request) -> JSONResponse:
 @mcp.custom_route("/api/delete", methods=["POST"])
 async def api_delete(request: Request) -> JSONResponse:
     """Delete a concept; references in other concepts are cleaned up."""
-    payload = await request.json()
+    try:
+        path = (await request.json())["path"]
+        if not isinstance(path, str):
+            raise TypeError
+    except (ValueError, KeyError, TypeError):
+        return JSONResponse({"error": 'expected {"path": "..."}'}, status_code=400)
     try:
         async with _write_lock:
-            result = await anyio.to_thread.run_sync(
-                ops.delete, str(payload.get("path", "")), current_client.get())
+            result = await anyio.to_thread.run_sync(ops.delete, path, current_client.get())
     except ValueError as e:
         return JSONResponse({"error": str(e)}, status_code=404)
     except RuntimeError as e:
@@ -270,8 +274,13 @@ async def api_traces(_: Request) -> JSONResponse:
 @mcp.custom_route("/api/trace/delete", methods=["POST"])
 async def api_trace_delete(request: Request) -> JSONResponse:
     """Delete one trace row from the web UI."""
-    payload = await request.json()
-    ok = await anyio.to_thread.run_sync(ops.fts.trace_delete, int(payload.get("id", 0)))
+    try:
+        trace_id = (await request.json())["id"]
+        if not isinstance(trace_id, int):
+            raise TypeError
+    except (ValueError, KeyError, TypeError):
+        return JSONResponse({"error": 'expected {"id": <int>}'}, status_code=400)
+    ok = await anyio.to_thread.run_sync(ops.fts.trace_delete, trace_id)
     if not ok:
         return JSONResponse({"error": "no such trace"}, status_code=404)
     return JSONResponse({"ok": True})

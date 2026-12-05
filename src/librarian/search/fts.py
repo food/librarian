@@ -255,10 +255,13 @@ class FtsIndex:
         return {"nodes": nodes, "edges": edges}
 
     def inbound(self, path: str) -> list[str]:
-        """Concepts that link to path (for the delete confirmation)."""
-        return [r[0] for r in self.db.execute(
-            "SELECT src FROM links WHERE dst = ? AND src != ? ORDER BY src",
-            (path, path)).fetchall()]
+        """Concepts that link to path, resolved like lint does (delete confirmation)."""
+        from ..bundle.links import resolve_link
+        all_paths = [r[0] for r in self.db.execute(
+            "SELECT path FROM concepts WHERE path NOT LIKE 'doc:%'").fetchall()]
+        path_set = set(all_paths)
+        return sorted({src for src, dst in self.db.execute("SELECT src, dst FROM links")
+                       if src != path and resolve_link(dst, path_set, all_paths) == path})
 
     def traces_recent(self, limit: int = 50) -> list[dict]:
         rows = self.db.execute(

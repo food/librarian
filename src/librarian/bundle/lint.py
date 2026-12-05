@@ -62,15 +62,6 @@ class LintReport:
         return f"Lint: {len(self.findings)} findings ({len(self.errors)} errors)"
 
 
-def _resolve(target: str, path_set: set[str], all_paths: list[str]) -> str | None:
-    """Resolve a link target to an existing concept (also [[wiki]] without a path)."""
-    if target in path_set:
-        return target
-    if "/" not in target:
-        return linkmod.resolve_wiki_target(target, all_paths)
-    return None
-
-
 def run_lint(store: BundleStore) -> LintReport:
     report = LintReport()
     all_paths = store.list_concept_paths()
@@ -95,7 +86,7 @@ def run_lint(store: BundleStore) -> LintReport:
             report.findings.append(Finding("stub", "warning", c.path, "Body practically empty"))
         resolved_targets: set[str] = set()
         for target in linkmod.extract_links(c.body, c.path):
-            resolved = _resolve(target, path_set, all_paths)
+            resolved = linkmod.resolve_link(target, path_set, all_paths)
             if resolved:
                 inbound[resolved] += 1
                 resolved_targets.add(resolved)

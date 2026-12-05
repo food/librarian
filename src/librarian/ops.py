@@ -492,8 +492,9 @@ class MemoryOps:
         One commit for file + references, so `git revert` brings it all back.
         """
         path = path.lstrip("/")
+        all_paths = self.store.list_concept_paths()
         # Membership instead of exists(): also rejects index/log files and escapes
-        if path not in self.store.list_concept_paths():
+        if path not in all_paths:
             raise ValueError(f"No such concept: {path}")
         baseline = self._lint_errors()
         cleaned: list[str] = []
@@ -501,9 +502,10 @@ class MemoryOps:
             for concept in self.store.iter_concepts():
                 if concept.path == path:
                     continue
-                body = linkmod.remove_links(concept.body, path)
+                body = linkmod.remove_links(concept.body, concept.path, path, all_paths)
                 if body != concept.body:
                     concept.body = body
+                    concept.meta.timestamp = okf.now_iso()
                     self.store.write_concept(concept)
                     cleaned.append(concept.path)
             self.store.delete(path)
@@ -515,6 +517,11 @@ class MemoryOps:
             self.git.rollback_uncommitted()
             raise
         self.hot.remove(path)
+        # A duplicate review naming the deleted concept could no longer be merged
+        for review in self.fts.open_reviews():
+            detail = json.loads(review["detail"]) if review["kind"] == "duplicate" else {}
+            if path in (detail.get("path"), detail.get("other")):
+                self.fts.review_set_status(review["id"], "dismissed")
         self.fts.trace(okf.now_iso(), client, "delete", path, "delete", head[:8])
         return {"result": "deleted", "removed": path, "references_cleaned": cleaned,
                 "commit": head[:8]}

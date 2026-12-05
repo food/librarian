@@ -422,10 +422,16 @@ async function api(path) {
 }
 // POST with JSON body; shows the server error and returns false on failure.
 async function post(path, body) {
-  const r = await fetch(path, {method: "POST",
-    headers: {Authorization: "Bearer " + keyInput.value.trim(),
-              "Content-Type": "application/json"},
-    body: JSON.stringify(body)});
+  let r;
+  try {
+    r = await fetch(path, {method: "POST",
+      headers: {Authorization: "Bearer " + keyInput.value.trim(),
+                "Content-Type": "application/json"},
+      body: JSON.stringify(body)});
+  } catch (e) {
+    alert(t("rv.error") + e.message);
+    return false;
+  }
   if (!r.ok) {
     const err = await r.json().catch(() => ({}));
     alert(t("rv.error") + (err.error || r.status));
