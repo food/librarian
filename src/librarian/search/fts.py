@@ -254,12 +254,18 @@ class FtsIndex:
             n["degree"] = degree.get(n["path"], 0)
         return {"nodes": nodes, "edges": edges}
 
+    def inbound(self, path: str) -> list[str]:
+        """Concepts that link to path (for the delete confirmation)."""
+        return [r[0] for r in self.db.execute(
+            "SELECT src FROM links WHERE dst = ? AND src != ? ORDER BY src",
+            (path, path)).fetchall()]
+
     def traces_recent(self, limit: int = 50) -> list[dict]:
         rows = self.db.execute(
-            "SELECT ts, client, op, query, source, detail FROM traces "
+            "SELECT id, ts, client, op, query, source, detail FROM traces "
             "ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-        return [{"ts": r[0], "client": r[1], "op": r[2], "query": r[3],
-                 "source": r[4], "detail": r[5]} for r in rows]
+        return [{"id": r[0], "ts": r[1], "client": r[2], "op": r[3], "query": r[4],
+                 "source": r[5], "detail": r[6]} for r in rows]
 
     def review_set_status(self, review_id: int, status: str) -> bool:
         cur = self.db.execute(
@@ -295,3 +301,9 @@ class FtsIndex:
             "INSERT INTO traces (ts, client, op, query, source, detail) VALUES (?, ?, ?, ?, ?, ?)",
             (ts, client, op, query, source, detail))
         self.db.commit()
+
+    def trace_delete(self, trace_id: int) -> bool:
+        """Delete one trace row. True = a row was deleted."""
+        cur = self.db.execute("DELETE FROM traces WHERE id = ?", (trace_id,))
+        self.db.commit()
+        return cur.rowcount > 0

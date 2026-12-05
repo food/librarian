@@ -33,3 +33,22 @@ def test_api_still_needs_key(client):
     assert client.get("/api/graph").status_code == 401
     r = client.get("/api/graph", headers={"Authorization": "Bearer key"})
     assert r.status_code == 200
+
+
+def test_new_routes_need_key(client):
+    assert client.post("/api/delete", json={"path": "people/anna.md"}).status_code == 401
+    assert client.post("/api/trace/delete", json={"id": 1}).status_code == 401
+
+
+def test_trace_delete_removes_exactly_that_row(client):
+    import librarian.server as server
+    auth = {"Authorization": "Bearer key"}
+    server.ops.fts.trace("2026-01-01T00:00:00", "test", "query", "first", "fts", "")
+    server.ops.fts.trace("2026-01-01T00:00:01", "test", "query", "second", "fts", "")
+    rows = client.get("/api/traces", headers=auth).json()
+    first = next(r["id"] for r in rows if r["query"] == "first")
+    r = client.post("/api/trace/delete", json={"id": first}, headers=auth)
+    assert r.status_code == 200
+    assert [r["query"] for r in client.get("/api/traces", headers=auth).json()] == ["second"]
+    assert client.post("/api/trace/delete", json={"id": first},
+                       headers=auth).status_code == 404

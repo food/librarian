@@ -202,8 +202,25 @@ async def api_concept(request: Request) -> JSONResponse:
         concept = await anyio.to_thread.run_sync(ops.store.read_concept, path)
     except Exception as e:  # noqa: BLE001 - broken/missing path -> 404 instead of 500
         return JSONResponse({"error": str(e)}, status_code=404)
+    inbound = await anyio.to_thread.run_sync(ops.fts.inbound, concept.path)
     return JSONResponse({"path": concept.path, "meta": concept.meta.model_dump(),
-                         "body": concept.body})
+                         "body": concept.body, "inbound": inbound})
+
+
+@mcp.custom_route("/api/delete", methods=["POST"])
+async def api_delete(request: Request) -> JSONResponse:
+    """Delete a concept; references in other concepts are cleaned up."""
+    payload = await request.json()
+    try:
+        async with _write_lock:
+            result = await anyio.to_thread.run_sync(
+                ops.delete, str(payload.get("path", "")), current_client.get())
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=404)
+    except RuntimeError as e:
+        return JSONResponse({"error": str(e)}, status_code=409)
+    refresh_seed()
+    return JSONResponse(result)
 
 
 @mcp.custom_route("/api/doc", methods=["GET"])
@@ -248,6 +265,16 @@ async def api_deps(_: Request) -> JSONResponse:
 @mcp.custom_route("/api/traces", methods=["GET"])
 async def api_traces(_: Request) -> JSONResponse:
     return JSONResponse(await anyio.to_thread.run_sync(ops.fts.traces_recent))
+
+
+@mcp.custom_route("/api/trace/delete", methods=["POST"])
+async def api_trace_delete(request: Request) -> JSONResponse:
+    """Delete one trace row from the web UI."""
+    payload = await request.json()
+    ok = await anyio.to_thread.run_sync(ops.fts.trace_delete, int(payload.get("id", 0)))
+    if not ok:
+        return JSONResponse({"error": "no such trace"}, status_code=404)
+    return JSONResponse({"ok": True})
 
 
 @mcp.custom_route("/api/reviews", methods=["GET"])

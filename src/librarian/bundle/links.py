@@ -69,3 +69,24 @@ def append_backlink(body: str, target_path: str, target_title: str) -> str:
     if heading in body:
         return body.replace(heading, f"{heading}\n\n- {link}", 1)
     return body.rstrip() + f"\n\n{heading}\n\n- {link}\n"
+
+
+def remove_links(body: str, target_path: str) -> str:
+    """Strip every link to target_path from a body.
+
+    Related-list items that only point at the target are dropped, any other
+    [text](/target) becomes plain text.
+    """
+    heading = related_heading()
+    lines: list[str] = []
+    in_related = False
+    for line in body.split("\n"):
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            in_related = stripped == heading
+        elif (in_related and stripped.startswith("- ")
+              and extract_links(stripped, "") == [target_path]):
+            continue
+        lines.append(line)
+    link = re.compile(r"\[([^\]]*)\]\(/" + re.escape(target_path) + r"(?:#[^)]*)?\)")
+    return link.sub(r"\1", "\n".join(lines))

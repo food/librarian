@@ -281,6 +281,10 @@ const I18N = {
     "traces.source": "Source",
     "traces.detail": "Detail",
     "traces.empty": "No traces yet.",
+    "traces.delete": "Delete trace",
+    "traces.deleteConfirm": "Delete this trace?",
+    "panel.delete": "Delete",
+    "panel.deleteConfirm": "Delete concept \"{title}\"? {n} other concepts link to it, the references will be removed.",
     "docs.empty": "Docs mirror is empty.",
     "docs.overview": "Overview",
     "rv.merge": "⚡ Merge",
@@ -351,6 +355,10 @@ const I18N = {
     "traces.source": "Quelle",
     "traces.detail": "Detail",
     "traces.empty": "Noch keine Traces.",
+    "traces.delete": "Trace löschen",
+    "traces.deleteConfirm": "Diesen Trace löschen?",
+    "panel.delete": "Löschen",
+    "panel.deleteConfirm": "Konzept \"{title}\" löschen? {n} andere Konzepte verweisen darauf, die Verweise werden entfernt.",
     "docs.empty": "docs-mirror leer.",
     "docs.overview": "Übersicht",
     "rv.merge": "⚡ Mergen",
@@ -411,6 +419,18 @@ async function api(path) {
   if (r.status === 401) throw new Error(t("err.401"));
   if (!r.ok) throw new Error(r.status + " " + r.statusText);
   return r.json();
+}
+// POST with JSON body; shows the server error and returns false on failure.
+async function post(path, body) {
+  const r = await fetch(path, {method: "POST",
+    headers: {Authorization: "Bearer " + keyInput.value.trim(),
+              "Content-Type": "application/json"},
+    body: JSON.stringify(body)});
+  if (!r.ok) {
+    const err = await r.json().catch(() => ({}));
+    alert(t("rv.error") + (err.error || r.status));
+  }
+  return r.ok;
 }
 const setStatus = s => $("#status").textContent = s;
 
@@ -1271,10 +1291,20 @@ async function openPanel(path) {
     <h2>${esc(c.meta.title || c.path)}</h2>
     <div class="meta"><span class="pill">${esc(c.meta.type)}</span> ${esc(c.path)}<br>
       ${esc(c.meta.description || "")}<br>
-      <small>${esc(c.meta.timestamp || "")} · via ${esc(c.meta.source || "?")}</small></div>
+      <small>${esc(c.meta.timestamp || "")} · via ${esc(c.meta.source || "?")}</small><br>
+      <button class="delete">${esc(t("panel.delete"))}</button></div>
     <div class="body">${md(c.body)}</div>`;
   panel.classList.add("open");
   panel.querySelector(".close").onclick = () => panel.classList.remove("open");
+  panel.querySelector(".delete").onclick = async e => {
+    if (!confirm(t("panel.deleteConfirm", {title: c.meta.title || c.path,
+                                           n: c.inbound.length}))) return;
+    e.target.disabled = true;
+    if (!await post("/api/delete", {path: c.path})) { e.target.disabled = false; return; }
+    panel.classList.remove("open");
+    selected = null;
+    loadGraph();
+  };
   panel.querySelectorAll("a[data-path]").forEach(a => a.onclick = () => {
     const p = a.dataset.path.replace(/^\//, "");
     if (nodeByPath[p]) { selected = nodeByPath[p]; }
@@ -1288,12 +1318,17 @@ async function loadTraces() {
   $("#traces").innerHTML = rows.length ? `<table><tr><th>${t("traces.time")}</th>
     <th>${t("traces.client")}</th><th>${t("traces.op")}</th>
     <th>${t("traces.query")}</th><th>${t("traces.source")}</th>
-    <th>${t("traces.detail")}</th></tr>` +
+    <th>${t("traces.detail")}</th><th></th></tr>` +
     rows.map(r => `<tr><td>${esc(r.ts.slice(0,19).replace("T"," "))}</td>
       <td><span class="pill">${esc(r.client)}</span></td><td>${esc(r.op)}</td>
       <td>${esc(r.query || "")}</td><td>${esc(r.source)}</td>
-      <td style="max-width:340px;word-break:break-all">${esc((r.detail||"").slice(0,300))}</td></tr>`).join("") +
+      <td style="max-width:340px;word-break:break-all">${esc((r.detail||"").slice(0,300))}</td>
+      <td><button data-id="${r.id}" title="${esc(t("traces.delete"))}">✕</button></td></tr>`).join("") +
     "</table>" : `<div class="empty">${t("traces.empty")}</div>`;
+  $("#traces").querySelectorAll("button[data-id]").forEach(b => b.onclick = async () => {
+    if (!confirm(t("traces.deleteConfirm"))) return;
+    if (await post("/api/trace/delete", {id: +b.dataset.id})) loadTraces();
+  });
 }
 // Display titles for top-level doc folders; unknown folders show their name.
 const GROUP_TITLES = {"": t("docs.overview")};
